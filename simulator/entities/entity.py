@@ -59,6 +59,9 @@ class GameObject:
     uuid: int
     mark_for_deletion: bool
 
+    team: int  # 0 = shapes
+    owner: GameObject | None
+
     pos_x: float
     pos_y: float
 
@@ -76,9 +79,13 @@ class GameObject:
     mass: float
 
     def __init__(self, pos_x: float = 0.0, pos_y: float = 0.0,
-                 radius: float = 10.0, mass: float = 1.0):
+                 radius: float = 10.0, mass: float = 1.0,
+                 team: int = 0, owner: GameObject | None = None):
         self.uuid = -1
         self.mark_for_deletion = False
+
+        self.team = team
+        self.owner = owner
 
         self.pos_x = pos_x
         self.pos_y = pos_y
@@ -93,6 +100,9 @@ class GameObject:
 
         self.radius = radius
         self.mass = mass
+
+    def can_hurt(self, other: GameObject) -> bool:
+        return self.team != other.team
 
     # rect is defined as center, size
     def in_rect(self, c_x, c_y, w, h):

@@ -18,7 +18,7 @@ SHAPE_DATA = {row[0]: row for row in SHAPES}
 class Shape(GameObject):
     def __init__(self, shape_type: str = "Square", pos_x: float = 0.0, pos_y: float = 0.0):
         name, color, sides, radius, health, xp, body_damage = SHAPE_DATA[shape_type]
-        super().__init__(pos_x=pos_x, pos_y=pos_y, radius=radius, mass=radius)
+        super().__init__(pos_x=pos_x, pos_y=pos_y, radius=radius, mass=radius, team=0)
         self.shape_type = name
         self.color = color
         self.sides = sides

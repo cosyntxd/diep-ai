@@ -66,7 +66,9 @@ class Engine:
         return x, y
 
     def spawn_player(self, id: int, tank_type: TanksEnum = TanksEnum.TANK,
-                     team: int = 0) -> TankAgent:
+                     team: int | None = None) -> TankAgent:
+        if team is None:
+            team = id + 1 if self.gamemode == GameMode.FFA else 1
         pos_x, pos_y = self.find_spawn_position(clearance=120.0, in_nest=False)
         tank = TankAgent(id=id, tank_type=tank_type, pos_x=pos_x, pos_y=pos_y, team=team)
         return self.tracker.add_immediate(tank)

@@ -26,11 +26,10 @@ BARREL_LAYOUTS = {
 class TankAgent(GameObject):
     def __init__(self, id: int, tank_type: TanksEnum = TanksEnum.TANK,
                  pos_x: float = 0.0, pos_y: float = 0.0, radius: float = 20.0,
-                 health: float = 100.0, team: int = 0, color: str = "#00B2E1"):
-        super().__init__(pos_x=pos_x, pos_y=pos_y, radius=radius, mass=radius)
+                 health: float = 100.0, team: int = 1, color: str = "#00B2E1"):
+        super().__init__(pos_x=pos_x, pos_y=pos_y, radius=radius, mass=radius, team=team)
         self.id = id
         self.tank_type = TanksEnum(tank_type)
-        self.team = team
         self.color = color
         self.max_health = health
         self.health = health

@@ -10,10 +10,10 @@ class Bullet(GameObject):
             pos_y=owner.pos_y + math.sin(angle) * owner.radius,
             radius=radius,
             mass=radius,
+            team=owner.team,
+            owner=owner,
         )
-        self.owner = owner
         self.owner_id = owner.uuid
-        self.team = owner.team
         self.color = owner.color
         self.damage = damage
         self.lifetime = lifetime
