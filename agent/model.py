@@ -2,13 +2,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-OBJECT_TYPES_COUNT = 256
-OBJECT_EMBEDDING = 32
-OBJECT_INPUT_DIM = 80
-
-BOT_INPUT_DIM = 64
-MODEL_OUTPUT_DIM = 32
-
+OBJECT_TYPES_COUNT = 32
+OBJECT_EMBEDDING = 16
+OBJ_DIM = 9
+TOKEN_DIM = 20
+ACTION_DIM = 5
 D_MODEL = 128
 
 
@@ -56,42 +54,44 @@ class DiepModel(nn.Module):
         super().__init__()
         self.embed_object = nn.Embedding(OBJECT_TYPES_COUNT, OBJECT_EMBEDDING)
         nn.init.normal_(self.embed_object.weight, mean=0.0, std=1.0)
-        self.ego_in = nn.Linear(BOT_INPUT_DIM, D_MODEL)
-        self.obj_in = nn.Linear(OBJECT_INPUT_DIM + OBJECT_EMBEDDING, D_MODEL)
+        self.token_in = nn.Linear(TOKEN_DIM, D_MODEL)
+        self.obj_in = nn.Linear(OBJ_DIM + OBJECT_EMBEDDING, D_MODEL)
 
         self.mlp1 = ResidualMLP(D_MODEL)
         self.attn1 = ResidualAttention(D_MODEL, nhead=8)
-        self.ego_grn = GRN(D_MODEL)
-        self.ego_gru = nn.GRUCell(D_MODEL, D_MODEL)
+        self.token_grn = GRN(D_MODEL)
+        self.token_gru = nn.GRUCell(D_MODEL, D_MODEL)
         self.mlp2 = ResidualMLP(D_MODEL)
         self.attn2 = ResidualAttention(D_MODEL, nhead=8)
         self.mlp3 = ResidualMLP(D_MODEL)
 
         self.out_norm = nn.LayerNorm(D_MODEL)
-        self.head = nn.Linear(D_MODEL, MODEL_OUTPUT_DIM + 1 + D_MODEL)
+        self.head = nn.Linear(D_MODEL, ACTION_DIM + 1 + D_MODEL)
 
     def forward(
         self,
-        ego_stats: torch.Tensor,               # (B, BOT_INPUT_DIM)
+        token_features: torch.Tensor,          # (B, TOKEN_DIM)
         obj_types: torch.Tensor,               # (B, N)
-        obj_features: torch.Tensor,            # (B, N, OBJECT_INPUT_DIM)
+        obj_features: torch.Tensor,            # (B, N, OBJ_DIM)
         pad_mask: torch.Tensor | None = None,  # (B, N)
         memory: torch.Tensor | None = None,    # (B, D_MODEL)
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        ego = self.ego_in(ego_stats).unsqueeze(1)
-        obj = self.obj_in(torch.cat((obj_features, self.embed_object(obj_types)), dim=-1))
-        tokens = torch.cat((ego, obj), dim=1)
+        assert obj_types.numel() == 0 or (0 <= int(obj_types.min()) and int(obj_types.max()) < OBJECT_TYPES_COUNT)
+
+        self_tok = self.token_in(token_features).unsqueeze(1)
+        obj_toks = self.obj_in(torch.cat((obj_features, self.embed_object(obj_types)), dim=-1))
+        tokens = torch.cat((self_tok, obj_toks), dim=1)
         full_mask = None if pad_mask is None else F.pad(pad_mask, (1, 0), value=False)
 
         tokens = self.attn1(self.mlp1(tokens), key_padding_mask=full_mask)
 
-        mem = ego_stats.new_zeros(ego_stats.shape[0], D_MODEL) if memory is None else memory
-        next_mem = self.ego_gru(self.ego_grn(tokens[:, 0], context=mem), mem)
+        mem = token_features.new_zeros(token_features.shape[0], D_MODEL) if memory is None else memory
+        next_mem = self.token_gru(self.token_grn(tokens[:, 0], context=mem), mem)
         tokens = torch.cat((next_mem.unsqueeze(1), tokens[:, 1:]), dim=1)
 
         tokens = self.out_norm(self.mlp3(self.attn2(self.mlp2(tokens), key_padding_mask=full_mask)))
 
-        actions, value, ptr_q = self.head(tokens[:, 0]).split((MODEL_OUTPUT_DIM, 1, D_MODEL), dim=-1)
+        actions, value, ptr_q = self.head(tokens[:, 0]).split((ACTION_DIM, 1, D_MODEL), dim=-1)
         pointers = torch.einsum("bd,bnd->bn", ptr_q, tokens[:, 1:]) / (D_MODEL ** 0.5)
         if pad_mask is not None:
             pointers = pointers.masked_fill(pad_mask, float("-inf"))
