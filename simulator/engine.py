@@ -24,8 +24,7 @@ class GameMode(IntEnum):
 
 # spawns players and force spawns tiles and such
 class Engine:
-    def __init__(self, width: float = ARENA_WIDTH, height: float = ARENA_HEIGHT,
-                 gamemode: GameMode = GameMode.FFA):
+    def __init__(self, width: float = ARENA_WIDTH, height: float = ARENA_HEIGHT, gamemode: GameMode = GameMode.FFA):
         self.width = width
         self.height = height
         self.gamemode = gamemode
@@ -65,8 +64,7 @@ class Engine:
                 return x, y
         return x, y
 
-    def spawn_player(self, id: int, tank_type: TanksEnum = TanksEnum.TANK,
-                     team: int | None = None) -> TankAgent:
+    def spawn_player(self, id: int, tank_type: TanksEnum = TanksEnum.TANK, team: int | None = None) -> TankAgent:
         if team is None:
             team = id + 1 if self.gamemode == GameMode.FFA else 1
         pos_x, pos_y = self.find_spawn_position(clearance=120.0, in_nest=False)
@@ -93,8 +91,7 @@ class Engine:
         if nest_count < MAX_NEST_SHAPES:
             self.force_spawn_shape(in_nest=True, allow_alpha=alpha_count < MAX_ALPHA_PENTAGONS)
 
-    def force_spawn_shape(self, shape_type: str | None = None, in_nest: bool = False,
-                          allow_alpha: bool = True) -> Shape:
+    def force_spawn_shape(self, shape_type: str | None = None, in_nest: bool = False, allow_alpha: bool = True) -> Shape:
         pos_x, pos_y = self.find_spawn_position(clearance=60.0, in_nest=in_nest)
 
         if shape_type is None:

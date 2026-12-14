@@ -38,9 +38,15 @@ class TankAgent(GameObject):
         self.regen = 0.0
 
         # management
-        self.last_fired_tick: int = -1
+        self.fov: float = 500.0
+        self.speed: float = 1.2
+        self.move_x: float = 0.0
+        self.move_y: float = 0.0
+        self.shooting: bool = False
         self.mouse_relative: tuple[float, float] = (0.0, 0.0)
-        self.last_fired = 0 # idk how to do multi barrels
+        self.last_fired_tick: int = -1
+        self.reload_ticks: int = 12
+        self.ticks: int = 0
 
         # upgradables
         self.upgrade_regen = 0
@@ -58,7 +64,41 @@ class TankAgent(GameObject):
             return
         self.angle = math.atan2(dy, dx)
 
+    def get_visible_objects(self) -> list[GameObject]:
+        return [
+            e for e in self.tracker.query_rect(self.pos_x, self.pos_y, self.fov, self.fov)
+            if e is not self
+        ]
+
+    def fire(self):
+        if self.ticks - self.last_fired_tick < self.reload_ticks:
+            return
+        self.last_fired_tick = self.ticks
+        bullet = Bullet(
+            owner=self,
+            angle=self.angle,
+            speed=12.0 + self.upgrade_bspeed * 1.0,
+            damage=10.0 + self.upgrade_damage * 2.0,
+            lifetime=60,
+            radius=6.0,
+        )
+        self.tracker.add_defered(bullet)
+        self.apply_impulse(-math.cos(self.angle) * 0.5, -math.sin(self.angle) * 0.5)
+
     def tick(self):
+        self.ticks += 1
         if self.regen:
             self.health = min(self.max_health, self.health + self.regen)
+
+        mx, my = self.move_x, self.move_y
+        mag = math.hypot(mx, my)
+        if mag > 1.0:
+            mx, my = mx / mag, my / mag
+        spd = self.speed + self.upgrade_mvspeed * 0.15
+        self.apply_impulse(mx * spd, my * spd)
+
+        self.aim_relative()
+        if self.shooting:
+            self.fire()
+
         self.tick_position()

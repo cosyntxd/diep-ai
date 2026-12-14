@@ -24,14 +24,70 @@ def darken(bgr: tuple[int, int, int], factor: float = 0.7) -> tuple[int, int, in
     return (int(bgr[0] * factor), int(bgr[1] * factor), int(bgr[2] * factor))
 
 
+def draw_frame(engine: Engine, focus_agent: TankAgent | None = None, size: int = 2000) -> np.ndarray:
+    w, h = size, size
+    sx = w / engine.width
+    sy = h / engine.height
+    scale = min(sx, sy)
+
+    image = np.full((h, w, 3), 205, dtype=np.uint8)
+
+    step = max(1, w // 20)
+    for x in range(0, w, step):
+        cv2.line(image, (x, 0), (x, h - 1), (190, 190, 190), 2)
+    for y in range(0, h, step):
+        cv2.line(image, (0, y), (w - 1, y), (190, 190, 190), 2)
+
+    for e in engine.tracker.entities.values():
+        color = hex_to_bgr(e.color)
+        outline = darken(color)
+        cx, cy = int(e.pos_x * sx), int(e.pos_y * sy)
+        r = max(1, int(e.radius * scale))
+
+        if isinstance(e, Shape):
+            pts = np.array([
+                [
+                    int((e.pos_x + math.cos(e.angle + i * math.tau / e.sides) * e.radius) * sx),
+                    int((e.pos_y + math.sin(e.angle + i * math.tau / e.sides) * e.radius) * sy),
+                ]
+                for i in range(e.sides)
+            ], dtype=np.int32)
+            cv2.fillPoly(image, [pts], color, cv2.LINE_AA)
+            cv2.polylines(image, [pts], True, outline, 1, cv2.LINE_AA)
+
+        elif isinstance(e, TankAgent):
+            bx = int((e.pos_x + math.cos(e.angle) * e.radius * 1.6) * sx)
+            by = int((e.pos_y + math.sin(e.angle) * e.radius * 1.6) * sy)
+            cv2.line(image, (cx, cy), (bx, by), (110, 110, 110), max(1, int(r * 0.8)), cv2.LINE_AA)
+            cv2.circle(image, (cx, cy), r, color, -1, cv2.LINE_AA)
+            cv2.circle(image, (cx, cy), r, outline, 1, cv2.LINE_AA)
+
+        elif isinstance(e, Bullet):
+            cv2.circle(image, (cx, cy), r, color, -1, cv2.LINE_AA)
+            cv2.circle(image, (cx, cy), r, outline, 1, cv2.LINE_AA)
+
+    if focus_agent is not None:
+        x0 = max(0, int((focus_agent.pos_x - focus_agent.fov) * sx))
+        y0 = max(0, int((focus_agent.pos_y - focus_agent.fov) * sy))
+        x1 = min(w, int((focus_agent.pos_x + focus_agent.fov) * sx))
+        y1 = min(h, int((focus_agent.pos_y + focus_agent.fov) * sy))
+
+        faded = (image.astype(np.float32) * 0.5 + 205.0 * 0.5).astype(np.uint8)
+        faded[y0:y1, x0:x1] = image[y0:y1, x0:x1]
+        cv2.rectangle(faded, (x0, y0), (x1, y1), (120, 120, 120), 2)
+        image = faded
+
+    return image
+
+
 class Renderer:
     def __init__(self, fps: int = 30):
+        self.fps = fps
         self.buffered_frames = Queue(maxsize=256)
         self.output_path = "render.m3u8"
         self.output_chunks = os.path.join(os.path.dirname(self.output_path) or ".", "chunks")
         shutil.rmtree("chunks", ignore_errors=True)
 
-        self.fps = fps
         self.writer = None
         self.stream = None
 
@@ -52,7 +108,6 @@ class Renderer:
 
                 if self.writer is None:
                     height, width = new_frame.shape[:2]
-
                     os.makedirs(self.output_chunks, exist_ok=True)
 
                     self.writer = av.open(
@@ -91,45 +146,5 @@ class Renderer:
                 self.writer.mux(self.stream.encode(None))
                 self.writer.close()
 
-    def render(self, engine: Engine) -> None:
-        w, h = 2000, 2000
-        sx = w / engine.width
-        sy = h / engine.height
-        scale = min(sx, sy)
-
-        image = np.full((h, w, 3), 205, dtype=np.uint8)
-
-        for x in range(0, w, 100):
-            cv2.line(image, (x, 0), (x, h - 1), (190, 190, 190), 2)
-        for y in range(0, h, 100):
-            cv2.line(image, (0, y), (w - 1, y), (190, 190, 190), 2)
-
-        for e in engine.tracker.entities.values():
-            color = hex_to_bgr(e.color)
-            outline = darken(color)
-            cx, cy = int(e.pos_x * sx), int(e.pos_y * sy)
-            r = max(1, int(e.radius * scale))
-
-            if isinstance(e, Shape):
-                pts = np.array([
-                    [
-                        int((e.pos_x + math.cos(e.angle + i * math.tau / e.sides) * e.radius) * sx),
-                        int((e.pos_y + math.sin(e.angle + i * math.tau / e.sides) * e.radius) * sy),
-                    ]
-                    for i in range(e.sides)
-                ], dtype=np.int32)
-                cv2.fillPoly(image, [pts], color, cv2.LINE_AA)
-                cv2.polylines(image, [pts], True, outline, 1, cv2.LINE_AA)
-
-            elif isinstance(e, TankAgent):
-                bx = int((e.pos_x + math.cos(e.angle) * e.radius * 1.6) * sx)
-                by = int((e.pos_y + math.sin(e.angle) * e.radius * 1.6) * sy)
-                cv2.line(image, (cx, cy), (bx, by), (110, 110, 110), max(1, int(r * 0.8)), cv2.LINE_AA)
-                cv2.circle(image, (cx, cy), r, color, -1, cv2.LINE_AA)
-                cv2.circle(image, (cx, cy), r, outline, 1, cv2.LINE_AA)
-
-            elif isinstance(e, Bullet):
-                cv2.circle(image, (cx, cy), r, color, -1, cv2.LINE_AA)
-                cv2.circle(image, (cx, cy), r, outline, 1, cv2.LINE_AA)
-
-        self.buffered_frames.put(image, timeout=30)
+    def render(self, engine: Engine, focus_agent: TankAgent | None = None) -> None:
+        self.buffered_frames.put(draw_frame(engine, focus_agent=focus_agent), timeout=30)
